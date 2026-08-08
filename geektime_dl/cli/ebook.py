@@ -70,8 +70,9 @@ def make_output_folder(output_folder: str):
 @click.option('--no-cache', is_flag=True, help='不使用缓存，强制重新生成')
 @click.option('-o', '--output-folder', default='.', help='输出目录')
 @click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅且已完结的课程')
+@click.option('--with-comments', is_flag=True, help='下载评论（默认不下载）')
 @click.argument('course_ids', type=str, required=False, default=None)
-def ebook(account, password, area, no_cache, output_folder, download_all, course_ids):
+def ebook(account, password, area, no_cache, output_folder, download_all, with_comments, course_ids):
     """
     制作课程电子书
 
@@ -86,6 +87,7 @@ def ebook(account, password, area, no_cache, output_folder, download_all, course
     示例:
       geektime ebook -a 13800138000 -p mypassword 123
       geektime ebook -a 13800138000 -p mypassword --all
+      geektime ebook -a 13800138000 -p mypassword --with-comments 123
     """
 
     # 验证必需参数
@@ -130,7 +132,7 @@ def ebook(account, password, area, no_cache, output_folder, download_all, course
 
         for course_id in ids:
             _run_once(
-                service, course_id, output_folder, no_cache
+                service, course_id, output_folder, no_cache, with_comments=with_comments
             )
 
     except AuthenticationError as e:
@@ -141,11 +143,11 @@ def ebook(account, password, area, no_cache, output_folder, download_all, course
         raise click.Abort()
 
 
-def _run_once(service, course_id, output_folder, no_cache):
+def _run_once(service, course_id, output_folder, no_cache, with_comments=False):
     """处理单个课程"""
 
     # 获取课程信息
-    course = service.download_course(course_id, force_refresh=no_cache)
+    course = service.download_course(course_id, force_refresh=no_cache, with_comments=with_comments)
 
     if not course:
         click.secho(f'课程 {course_id} 不存在', fg='red', err=True)

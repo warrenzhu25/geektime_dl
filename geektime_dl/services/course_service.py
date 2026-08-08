@@ -72,13 +72,15 @@ class CourseService:
         except CourseNotFoundError:
             return None
 
-    def download_course(self, course_id: int, force_refresh: bool = False) -> Optional[Course]:
+    def download_course(self, course_id: int, force_refresh: bool = False,
+                         with_comments: bool = False) -> Optional[Course]:
         """
         下载完整课程（包括所有文章）
 
         Args:
             course_id: 课程 ID
             force_refresh: 是否强制刷新（即使已缓存）
+            with_comments: 是否下载评论
 
         Returns:
             Course 对象，如果课程不存在返回 None
@@ -93,7 +95,8 @@ class CourseService:
         pbar.set_description(f"下载文章: {course.title[:15]}")
 
         for article_info in pbar:
-            self._download_article(article_info, course, force_refresh=force_refresh)
+            self._download_article(article_info, course, force_refresh=force_refresh,
+                                    with_comments=with_comments)
 
         return course
 
@@ -132,7 +135,8 @@ class CourseService:
 
         return course
 
-    def _download_article(self, article_info: Dict[str, Any], course: Course, force_refresh: bool = False) -> Article:
+    def _download_article(self, article_info: Dict[str, Any], course: Course, force_refresh: bool = False,
+                           with_comments: bool = False) -> Article:
         """下载单篇文章"""
         article_id = article_info['id']
 
@@ -146,9 +150,12 @@ class CourseService:
         full_data = self.client.get_post_content(article_id)
 
         # 获取评论
-        try:
-            comments = self.client.get_post_comments(article_id)
-        except Exception:
+        if with_comments:
+            try:
+                comments = self.client.get_post_comments(article_id)
+            except Exception:
+                comments = []
+        else:
             comments = []
 
         # 保存文章
