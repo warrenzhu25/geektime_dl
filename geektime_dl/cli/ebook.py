@@ -20,6 +20,25 @@ from geektime_dl.data import Article
 from .main import cli, common_options
 
 
+_COLUMN_INDEX = "1"
+
+
+def get_subscribed_finished_courses(service) -> list:
+    """获取所有已订阅且已完结的课程ID列表"""
+    data = service.get_course_list()
+    if _COLUMN_INDEX not in data:
+        return []
+
+    columns = data[_COLUMN_INDEX]['list']
+    course_ids = []
+    for c in columns:
+        had_sub = c.get('had_sub', False)
+        is_finished = c.get('update_frequency') in ['全集', '已完结'] or c.get('is_finish')
+        if had_sub and is_finished:
+            course_ids.append(c['id'])
+    return course_ids
+
+
 def is_course_finished(course_info: dict) -> bool:
     """判断课程是否已完结"""
     return course_info.get('update_frequency') in ['全集', '已完结'] or \
@@ -50,8 +69,9 @@ def make_output_folder(output_folder: str):
 @common_options
 @click.option('--no-cache', is_flag=True, help='不使用缓存，强制重新生成')
 @click.option('-o', '--output-folder', default='.', help='输出目录')
-@click.argument('course_ids', type=str)
-def ebook(account, password, area, no_cache, output_folder, course_ids):
+@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅且已完结的课程')
+@click.argument('course_ids', type=str, required=False, default=None)
+def ebook(account, password, area, no_cache, output_folder, download_all, course_ids):
     """
     制作课程电子书
 
@@ -65,6 +85,7 @@ def ebook(account, password, area, no_cache, output_folder, course_ids):
 
     示例:
       geektime ebook -a 13800138000 -p mypassword 123
+      geektime ebook -a 13800138000 -p mypassword --all
     """
 
     # 验证必需参数
@@ -73,21 +94,39 @@ def ebook(account, password, area, no_cache, output_folder, course_ids):
         click.echo('使用 -a/--account 和 -p/--password 参数')
         raise click.Abort()
 
-    # 解析课程 ID
-    try:
-        ids = parse_column_ids(course_ids)
-    except ValueError as e:
-        click.secho(f'错误: {e}', fg='red', err=True)
+    # 验证参数互斥性
+    if download_all and course_ids:
+        click.secho('错误: --all 和 course_ids 不能同时使用', fg='red', err=True)
         raise click.Abort()
 
-    if not ids:
-        click.secho('错误: 请提供有效的课程 ID', fg='red', err=True)
+    if not download_all and not course_ids:
+        click.secho('错误: 请提供 course_ids 或使用 --all 参数', fg='red', err=True)
         raise click.Abort()
 
     try:
         service = CourseService(account, password, area)
-        service.login() 
+        service.login()
         output_folder = make_output_folder(output_folder)
+
+        # 获取课程 ID 列表
+        if download_all:
+            click.echo('正在获取已订阅且已完结的课程列表...')
+            ids = get_subscribed_finished_courses(service)
+            if not ids:
+                click.secho('未找到已订阅且已完结的课程', fg='yellow')
+                return
+            click.echo(f'找到 {len(ids)} 个课程')
+        else:
+            # 解析课程 ID
+            try:
+                ids = parse_column_ids(course_ids)
+            except ValueError as e:
+                click.secho(f'错误: {e}', fg='red', err=True)
+                raise click.Abort()
+
+            if not ids:
+                click.secho('错误: 请提供有效的课程 ID', fg='red', err=True)
+                raise click.Abort()
 
         for course_id in ids:
             _run_once(
