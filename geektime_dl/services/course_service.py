@@ -99,6 +99,7 @@ class CourseService:
             if force_refresh or not Article.get_or_none(
                 Article.article_id == a['id'])
         ]
+        todo.reverse()  # 先抓最新的文章
         if todo:
             with ThreadPoolExecutor(max_workers=_FETCH_WORKERS) as pool:
                 futures = [

@@ -24,18 +24,20 @@ _COLUMN_INDEX = "1"
 
 
 def get_subscribed_courses(service) -> list:
-    """获取所有已订阅课程（含未完结）的 ID 列表"""
+    """获取所有已订阅课程（含未完结）的 ID，按开课时间从新到旧排序
+
+    只包含真正订阅的课程，不含会员（VIP）可免费阅读的课程。
+    """
     data = service.get_course_list()
     if _COLUMN_INDEX not in data:
         return []
 
-    columns = data[_COLUMN_INDEX]['list']
-    course_ids = []
-    for c in columns:
-        had_sub = c.get('had_sub', False)
-        if had_sub:
-            course_ids.append(c['id'])
-    return course_ids
+    columns = [
+        c for c in data[_COLUMN_INDEX]['list']
+        if c.get('had_sub', False) and c.get('is_real_sub', True)
+    ]
+    columns.sort(key=lambda c: c.get('column_begin_time') or 0, reverse=True)
+    return [c['id'] for c in columns]
 
 
 def is_course_finished(course_info: dict) -> bool:
@@ -68,7 +70,7 @@ def make_output_folder(output_folder: str):
 @common_options
 @click.option('--no-cache', is_flag=True, help='不使用缓存，强制重新生成')
 @click.option('-o', '--output-folder', default='.', help='输出目录')
-@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅的课程')
+@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅的课程（按开课时间从新到旧）')
 @click.option('--with-comments', is_flag=True, help='下载评论（默认不下载）')
 @click.argument('course_ids', type=str, required=False, default=None)
 def ebook(account, password, area, no_cache, output_folder, download_all, with_comments, course_ids):
