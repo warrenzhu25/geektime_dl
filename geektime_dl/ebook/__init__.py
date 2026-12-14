@@ -4,9 +4,9 @@ Ebook 模块 - 使用 EbookLib 生成 EPUB
 """
 
 import re
-import time
-import contextlib
+import hashlib
 import io
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, List
 from urllib.parse import urlparse
 from pathlib import Path
@@ -19,6 +19,7 @@ from tqdm import tqdm
 from .fonts import FONT_FILES, ensure_font, subset_font
 
 FONT_FAMILY = 'GeekMono'
+_IMAGE_WORKERS = 8
 
 # Kindle 友好的样式：全局等宽字体，代码块无背景/边框/阴影
 STYLE_CSS = """\
@@ -210,7 +211,8 @@ def _format_url_path(url: str) -> str:
     o = urlparse(url)
     u = Path(o.path)
     stem, suffix = u.stem, u.suffix or '.jpg'
-    return f'{stem}-{int(time.time())}{suffix}'
+    digest = hashlib.md5(url.encode('utf8')).hexdigest()[:8]
+    return f'{stem}-{digest}{suffix}'
 
 
 def _process_content(
@@ -235,22 +237,30 @@ def _process_content(
     p = r'img\s+src="(.*?)"'
     img_url_list = re.findall(p, content)
 
-    for url in img_url_list:
-        with contextlib.suppress(Exception):
+    unique_urls = list(dict.fromkeys(img_url_list))
+
+    def fetch(url):
+        try:
             img_data = _download_image(url)
             if img_data is None:
-                continue
-
-            img_data = _resize_image(
+                return None
+            return _resize_image(
                 img_data,
                 min_width=kwargs.get('image_min_width'),
                 min_height=kwargs.get('image_min_height'),
                 ratio=kwargs.get('image_ratio')
             )
+        except Exception:
+            return None
 
-            url_local = _format_url_path(url)
-            epub_path = builder.add_image(url_local, img_data)
-            content = content.replace(url, epub_path)
+    with ThreadPoolExecutor(max_workers=_IMAGE_WORKERS) as pool:
+        results = list(pool.map(fetch, unique_urls))
+
+    for url, img_data in zip(unique_urls, results):
+        if img_data is None:
+            continue
+        epub_path = builder.add_image(_format_url_path(url), img_data)
+        content = content.replace(url, epub_path)
 
     return content
 

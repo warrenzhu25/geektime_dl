@@ -76,3 +76,16 @@ def test_subset_font_keeps_requested_chars(fake_fonts):
     cmap = TTFont(io.BytesIO(data)).getBestCmap()
     assert ord("中") in cmap and ord("a") in cmap
     assert ord("文") not in cmap
+
+
+def test_images_downloaded_and_replaced(monkeypatch):
+    monkeypatch.setattr(ebook, "_download_image", lambda url: b"x")
+    monkeypatch.setattr(ebook, "_resize_image", lambda data, **k: data)
+    builder = ebook.EpubBuilder("t", embed_fonts=False)
+    html = ('<img src="http://a/b/1.png"/><img src="http://a/c/1.png"/>'
+            '<img src="http://a/b/1.png"/>')
+    out = ebook._process_content(html, builder)
+    assert "http://" not in out
+    # 同名文件、不同 URL 不能互相覆盖
+    assert len(set(ebook._format_url_path(u) for u in
+                   ["http://a/b/1.png", "http://a/c/1.png"])) == 2
