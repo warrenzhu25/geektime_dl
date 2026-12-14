@@ -76,7 +76,7 @@ def _chars_of(html: str) -> set:
 
 def format_file_name(path: str) -> str:
     """移除文件名中的非法字符"""
-    return re.sub(r'[/\\?%*:|\'"<>.,;=\\s]+', '', path)
+    return re.sub(r'[/\\?%*:|\'"<>.,;=]+', '', path)
 
 
 def _render_html(title: str, content: str) -> str:

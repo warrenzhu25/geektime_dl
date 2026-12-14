@@ -89,3 +89,8 @@ def test_images_downloaded_and_replaced(monkeypatch):
     # 同名文件、不同 URL 不能互相覆盖
     assert len(set(ebook._format_url_path(u) for u in
                    ["http://a/b/1.png", "http://a/c/1.png"])) == 2
+
+
+def test_format_file_name_keeps_letter_s():
+    assert ebook.format_file_name("Redis 核心: 技术/实战") == "Redis 核心 技术实战"
+    assert ebook.format_file_name("DeepSeek Harness") == "DeepSeek Harness"
