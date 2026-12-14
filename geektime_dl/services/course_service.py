@@ -3,6 +3,7 @@
 课程服务 - 业务逻辑层
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Dict, Any
 from tqdm import tqdm
 
@@ -11,6 +12,8 @@ from geektime_dl.api import (
     CourseNotFoundError,
 )
 from geektime_dl.data import Course, Article, init_db
+
+_FETCH_WORKERS = 4
 
 
 class CourseService:
@@ -90,13 +93,24 @@ class CourseService:
         if not course:
             return None
 
-        # 下载每篇文章
-        pbar = tqdm(course.articles)
-        pbar.set_description(f"下载文章: {course.title[:15]}")
-
-        for article_info in pbar:
-            self._download_article(article_info, course, force_refresh=force_refresh,
-                                    with_comments=with_comments)
+        # 并发抓取尚未缓存的文章（仅网络请求），写库仍在主线程
+        todo = [
+            a for a in course.articles
+            if force_refresh or not Article.get_or_none(
+                Article.article_id == a['id'])
+        ]
+        if todo:
+            with ThreadPoolExecutor(max_workers=_FETCH_WORKERS) as pool:
+                futures = [
+                    pool.submit(self._fetch_article, a, with_comments)
+                    for a in todo
+                ]
+                for article_info, fut in tqdm(
+                        list(zip(todo, futures)),
+                        desc=f"下载文章: {course.title[:15]}"):
+                    full_data, comments = fut.result()
+                    self._save_article(
+                        article_info, course, full_data, comments)
 
         return course
 
@@ -135,30 +149,24 @@ class CourseService:
 
         return course
 
-    def _download_article(self, article_info: Dict[str, Any], course: Course, force_refresh: bool = False,
-                           with_comments: bool = False) -> Article:
-        """下载单篇文章"""
+    def _fetch_article(self, article_info: Dict[str, Any],
+                       with_comments: bool = False):
+        """抓取单篇文章内容与评论（纯网络请求，可并发）"""
         article_id = article_info['id']
-
-        # 检查是否已存在
-        if not force_refresh:
-            article = Article.get_or_none(Article.article_id == article_id)
-            if article:
-                return article
-
-        # 获取完整内容
         full_data = self.client.get_post_content(article_id)
-
-        # 获取评论
+        comments = []
         if with_comments:
             try:
                 comments = self.client.get_post_comments(article_id)
             except Exception:
                 comments = []
-        else:
-            comments = []
+        return full_data, comments
 
-        # 保存文章
+    def _save_article(self, article_info: Dict[str, Any], course: Course,
+                      full_data: Dict[str, Any], comments: list) -> Article:
+        """保存文章到数据库"""
+        article_id = article_info['id']
+
         article, created = Article.get_or_create(
             article_id=article_id,
             course=course,

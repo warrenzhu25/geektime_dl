@@ -19,7 +19,7 @@ from tqdm import tqdm
 from .fonts import FONT_FILES, ensure_font, subset_font
 
 FONT_FAMILY = 'GeekMono'
-_IMAGE_WORKERS = 8
+_IMAGE_WORKERS = 16
 
 # Kindle 友好的样式：全局等宽字体，代码块无背景/边框/阴影
 STYLE_CSS = """\
