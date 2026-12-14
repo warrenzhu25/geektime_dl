@@ -16,6 +16,7 @@ from PIL import Image
 from ebooklib import epub
 from tqdm import tqdm
 
+from .sanitize import sanitize_html
 from .fonts import FONT_FILES, ensure_font, subset_font
 
 FONT_FAMILY = 'GeekMono'
@@ -220,7 +221,9 @@ def _process_content(
     builder: EpubBuilder,
     **kwargs
 ) -> str:
-    """处理文章内容：下载图片，替换 URL"""
+    """处理文章内容：清洗 HTML，下载图片，替换 URL"""
+    content = sanitize_html(content)
+
     # 移除 img 标签中的 style 属性
     p = r'img (.{1,15}=".*?") src=".*?"'
     styles = re.findall(p, content)
@@ -294,7 +297,8 @@ def build_epub(
             builder.set_cover(cover_data)
 
     # 简介
-    intro_content = course_intro.get('column_intro', '')
+    intro_content = _process_content(
+        course_intro.get('column_intro', ''), builder, **kwargs)
     intro_html = _render_html('简介', intro_content)
     builder.add_chapter('简介', intro_html)
 

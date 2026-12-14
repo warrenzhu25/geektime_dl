@@ -193,7 +193,8 @@ def _run_once(service, course_id, output_folder, no_cache, with_comments=False):
             'article_title': article.title,
             'article_content': article.content,
         }
-        article_data['article_content'] += _render_comments(article.comments)
+        if with_comments:
+            article_data['article_content'] += _render_comments(article.comments)
         articles.append(article_data)
 
     # 生成电子书
