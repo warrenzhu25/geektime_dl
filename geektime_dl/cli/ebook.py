@@ -5,6 +5,7 @@ ebook 命令 - 制作课程电子书
 
 import os
 import pathlib
+import time
 import datetime
 import json
 
@@ -22,6 +23,8 @@ from .main import cli, common_options
 
 
 _COLUMN_INDEX = "1"
+_COOLDOWN_SECONDS = 600  # 遇到 451 限流后的冷却时间
+_RETRY_ROUNDS = 2
 
 
 def get_subscribed_courses(service) -> list:
@@ -136,23 +139,21 @@ def ebook(account, password, area, no_cache, output_folder, download_all, with_c
                 click.secho('错误: 请提供有效的课程 ID', fg='red', err=True)
                 raise click.Abort()
 
-        failed = []
-        for course_id in ids:
-            try:
-                _run_once(
-                    service, course_id, output_folder, no_cache,
-                    with_comments=with_comments
-                )
-            except AuthenticationError:
-                raise
-            except Exception as e:
-                # 单门课失败不中止整个任务，最后汇总
-                click.secho(f'课程 {course_id} 失败: {e}', fg='red', err=True)
-                failed.append(course_id)
+        failed = _run_courses(
+            service, ids, output_folder, no_cache, with_comments)
+        for round_no in range(1, _RETRY_ROUNDS + 1):
+            if not failed:
+                break
+            click.secho(
+                f'第 {round_no} 轮重试 {len(failed)} 门失败的课程，'
+                f'先冷却 {_COOLDOWN_SECONDS // 60} 分钟', fg='yellow')
+            time.sleep(_COOLDOWN_SECONDS)
+            failed = _run_courses(
+                service, failed, output_folder, no_cache, with_comments)
 
         if failed:
             click.secho(
-                f'以下课程失败，可重新运行续传: {",".join(map(str, failed))}',
+                f'以下课程仍失败，可稍后重新运行续传: {",".join(map(str, failed))}',
                 fg='yellow')
 
     except AuthenticationError as e:
@@ -161,6 +162,28 @@ def ebook(account, password, area, no_cache, output_folder, download_all, with_c
     except Exception as e:
         click.secho(f'错误: {e}', fg='red', err=True)
         raise click.Abort()
+
+
+def _run_courses(service, ids, output_folder, no_cache, with_comments) -> list:
+    """依次处理课程，返回失败的课程 ID。遇到 451 限流时先冷却再继续"""
+    failed = []
+    for course_id in ids:
+        try:
+            _run_once(
+                service, course_id, output_folder, no_cache,
+                with_comments=with_comments
+            )
+        except AuthenticationError:
+            raise
+        except Exception as e:
+            click.secho(f'课程 {course_id} 失败: {e}', fg='red', err=True)
+            failed.append(course_id)
+            if '451' in str(e):
+                click.secho(
+                    f'触发限流(451)，冷却 {_COOLDOWN_SECONDS // 60} 分钟',
+                    fg='yellow')
+                time.sleep(_COOLDOWN_SECONDS)
+    return failed
 
 
 def _run_once(service, course_id, output_folder, no_cache, with_comments=False):
