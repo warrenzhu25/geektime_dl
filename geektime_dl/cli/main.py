@@ -3,12 +3,14 @@
 Geektime CLI 主入口 - 基于 Click
 """
 
+import functools
 import sys
 import traceback
 
 import click
 
 from geektime_dl.log import logger
+from geektime_dl import credentials
 
 
 def common_options(f):
@@ -18,6 +20,21 @@ def common_options(f):
         click.option('-p', '--password', envvar='GEEKTIME_PASSWORD', help='密码'),
         click.option('--area', envvar='GEEKTIME_AREA', default='86', help='国家代码'),
     ]
+    func = f
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        # 未显式提供账号/密码时，使用钥匙串里保存的凭据
+        if not kwargs.get('account') or not kwargs.get('password'):
+            saved = credentials.load_credentials()
+            if saved:
+                kwargs['account'] = kwargs.get('account') or saved['account']
+                kwargs['password'] = kwargs.get('password') or saved['password']
+                if kwargs.get('area') in (None, '86'):
+                    kwargs['area'] = saved.get('area', '86')
+        return func(*args, **kwargs)
+
+    f = wrapper
     for option in reversed(options):
         f = option(f)
     return f

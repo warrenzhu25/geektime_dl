@@ -8,6 +8,12 @@ import tempfile
 from pathlib import Path
 
 
+@pytest.fixture(autouse=True)
+def no_saved_credentials(monkeypatch):
+    """测试中不读写真实钥匙串"""
+    monkeypatch.setattr("geektime_dl.credentials.is_supported", lambda: False)
+
+
 @pytest.fixture
 def temp_output_folder():
     """临时输出目录"""
