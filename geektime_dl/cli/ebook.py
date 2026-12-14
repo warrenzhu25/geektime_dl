@@ -17,6 +17,7 @@ from geektime_dl.ebook import build_epub, format_file_name
 from geektime_dl.services import CourseService
 from geektime_dl.api import AuthenticationError
 from geektime_dl.data import Article
+from geektime_dl.topics import topic_tier
 from .main import cli, common_options
 
 
@@ -24,7 +25,7 @@ _COLUMN_INDEX = "1"
 
 
 def get_subscribed_courses(service) -> list:
-    """获取所有已订阅课程（含未完结）的 ID，按开课时间从新到旧排序
+    """获取所有已订阅课程（含未完结）的 ID，按主题档位（AI 优先）、再按开课时间从新到旧排序
 
     只包含真正订阅的课程，不含会员（VIP）可免费阅读的课程。
     """
@@ -36,7 +37,11 @@ def get_subscribed_courses(service) -> list:
         c for c in data[_COLUMN_INDEX]['list']
         if c.get('had_sub', False) and c.get('is_real_sub', True)
     ]
-    columns.sort(key=lambda c: c.get('column_begin_time') or 0, reverse=True)
+    # 先按主题档位，同档内按开课时间从新到旧
+    columns.sort(key=lambda c: (
+        topic_tier(c.get('column_title', '')),
+        -(c.get('column_begin_time') or 0),
+    ))
     return [c['id'] for c in columns]
 
 
@@ -70,7 +75,7 @@ def make_output_folder(output_folder: str):
 @common_options
 @click.option('--no-cache', is_flag=True, help='不使用缓存，强制重新生成')
 @click.option('-o', '--output-folder', default='.', help='输出目录')
-@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅的课程（按开课时间从新到旧）')
+@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅的课程（AI 优先，同类按时间从新到旧）')
 @click.option('--with-comments', is_flag=True, help='下载评论（默认不下载）')
 @click.argument('course_ids', type=str, required=False, default=None)
 def ebook(account, password, area, no_cache, output_folder, download_all, with_comments, course_ids):
