@@ -94,3 +94,18 @@ def test_images_downloaded_and_replaced(monkeypatch):
 def test_format_file_name_keeps_letter_s():
     assert ebook.format_file_name("Redis 核心: 技术/实战") == "Redis 核心 技术实战"
     assert ebook.format_file_name("DeepSeek Harness") == "DeepSeek Harness"
+
+
+def test_same_image_in_several_chapters_added_once(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ebook, "_download_image",
+                        lambda url: calls.append(url) or b"x")
+    monkeypatch.setattr(ebook, "_resize_image", lambda data, **k: data)
+    builder = ebook.EpubBuilder("t", embed_fonts=False)
+    html = '<img src="http://a/b/1.png"/>'
+    first = ebook._process_content(html, builder)
+    second = ebook._process_content(html, builder)
+    assert first == second
+    assert len(calls) == 1
+    assert len([i for i in builder._book.items
+                if i.file_name.startswith("images/")]) == 1

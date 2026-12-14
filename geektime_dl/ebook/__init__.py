@@ -108,18 +108,26 @@ class EpubBuilder:
         self._book.set_language('zh')
 
         self._chapters: List[epub.EpubHtml] = []
+        self._images: dict = {}  # 文件名 -> EPUB 内部路径，避免重复添加
 
     def set_cover(self, image_data: bytes):
         """设置封面"""
         self._book.set_cover("cover.jpg", image_data)
 
     def add_image(self, filename: str, image_data: bytes) -> str:
-        """添加图片资源，返回 EPUB 内部路径"""
+        """添加图片资源，返回 EPUB 内部路径（同名图片只添加一次）"""
+        if filename in self._images:
+            return self._images[filename]
         img_item = epub.EpubImage()
         img_item.file_name = f"images/{filename}"
         img_item.content = image_data
         self._book.add_item(img_item)
+        self._images[filename] = img_item.file_name
         return img_item.file_name
+
+    def image_path(self, filename: str) -> Optional[str]:
+        """已添加过的图片返回其内部路径，否则 None"""
+        return self._images.get(filename)
 
     def add_chapter(self, title: str, html_content: str):
         """添加章节"""
@@ -240,7 +248,13 @@ def _process_content(
     p = r'img\s+src="(.*?)"'
     img_url_list = re.findall(p, content)
 
-    unique_urls = list(dict.fromkeys(img_url_list))
+    unique_urls = []
+    for url in dict.fromkeys(img_url_list):
+        existing = builder.image_path(_format_url_path(url))
+        if existing:  # 之前章节已下载过，直接复用
+            content = content.replace(url, existing)
+        else:
+            unique_urls.append(url)
 
     def fetch(url):
         try:
