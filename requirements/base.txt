@@ -6,3 +6,4 @@ jinja2
 peewee
 click
 EbookLib
+fonttools

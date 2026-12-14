@@ -16,6 +16,62 @@ from PIL import Image
 from ebooklib import epub
 from tqdm import tqdm
 
+from .fonts import FONT_FILES, ensure_font, subset_font
+
+FONT_FAMILY = 'GeekMono'
+
+# Kindle 友好的样式：全局等宽字体，代码块无背景/边框/阴影
+STYLE_CSS = """\
+@font-face {
+    font-family: "%(family)s";
+    font-weight: normal;
+    font-style: normal;
+    src: url("../fonts/regular.otf");
+}
+@font-face {
+    font-family: "%(family)s";
+    font-weight: bold;
+    font-style: normal;
+    src: url("../fonts/bold.otf");
+}
+html, body, p, li, h1, h2, h3, h4, h5, h6, blockquote, a, span, div,
+td, th, em, strong, code, pre {
+    font-family: "%(family)s", monospace;
+}
+body { line-height: 1.6; margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, h6 { font-weight: bold; }
+em { font-style: normal; text-decoration: underline; }
+p { margin: 0.6em 0; text-align: left; }
+img { max-width: 100%%; height: auto; }
+blockquote { margin: 0.6em 0 0.6em 1em; padding: 0; border: none; }
+pre, code {
+    background: none;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+    color: inherit;
+    padding: 0;
+    margin: 0;
+    font-size: 0.85em;
+    font-weight: normal;
+}
+pre {
+    margin: 0.8em 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    word-break: break-all;
+    line-height: 1.4;
+    text-align: left;
+}
+pre code { font-size: 1em; white-space: inherit; }
+""" % {'family': FONT_FAMILY}
+
+
+def _chars_of(html: str) -> set:
+    """提取 HTML 中出现过的字符（粗略去标签即可）"""
+    return set(re.sub(r'<[^>]*>', '', html))
+
 
 def format_file_name(path: str) -> str:
     """移除文件名中的非法字符"""
@@ -42,7 +98,8 @@ def _render_html(title: str, content: str) -> str:
 class EpubBuilder:
     """EPUB 构建器"""
 
-    def __init__(self, title: str, author: str = ""):
+    def __init__(self, title: str, author: str = "", embed_fonts: bool = True):
+        self._embed_fonts = embed_fonts
         self._book = epub.EpubBook()
         self._book.set_title(title)
         self._book.add_author(author or "geektime-dl")
@@ -71,11 +128,31 @@ class EpubBuilder:
             lang='zh'
         )
         chapter.content = html_content
+        chapter.add_link(
+            href='style/style.css', rel='stylesheet', type='text/css')
         self._book.add_item(chapter)
         self._chapters.append(chapter)
 
+    def _add_style_and_fonts(self):
+        css = epub.EpubItem(
+            uid='style', file_name='style/style.css',
+            media_type='text/css', content=STYLE_CSS)
+        self._book.add_item(css)
+        if not self._embed_fonts:
+            return
+        chars = set()
+        for ch in self._chapters:
+            chars |= _chars_of(ch.content if isinstance(ch.content, str)
+                               else ch.content.decode('utf8'))
+        for weight in FONT_FILES:
+            data = subset_font(ensure_font(weight), chars)
+            self._book.add_item(epub.EpubItem(
+                uid=f'font_{weight}', file_name=f'fonts/{weight}.otf',
+                media_type='application/vnd.ms-opentype', content=data))
+
     def save(self, output_path: str):
         """保存 EPUB 文件"""
+        self._add_style_and_fonts()
         # 设置目录
         self._book.toc = self._chapters
         self._book.add_item(epub.EpubNcx())
@@ -182,6 +259,7 @@ def build_epub(
     course_intro: dict,
     articles: list,
     output_path: str,
+    embed_fonts: bool = True,
     **kwargs
 ):
     """
@@ -196,7 +274,7 @@ def build_epub(
     title = course_intro['column_title']
     author = course_intro.get('author_name', '')
 
-    builder = EpubBuilder(title, author)
+    builder = EpubBuilder(title, author, embed_fonts=embed_fonts)
 
     # 封面
     cover_url = course_intro.get('column_cover')
