@@ -15,9 +15,9 @@ from geektime_dl.api import (
 )
 from geektime_dl.data import Course, Article, init_db
 
-_FETCH_WORKERS = 4
-# 极客时间对文章接口限流（HTTP 451），全局限速约 3 次/秒
-_FETCH_INTERVAL = 0.35
+_FETCH_WORKERS = 2
+# 极客时间对文章接口限流（HTTP 451），全局限速约 1.2 次/秒
+_FETCH_INTERVAL = 0.8
 
 
 class RateLimiter:
