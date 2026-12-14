@@ -136,10 +136,24 @@ def ebook(account, password, area, no_cache, output_folder, download_all, with_c
                 click.secho('错误: 请提供有效的课程 ID', fg='red', err=True)
                 raise click.Abort()
 
+        failed = []
         for course_id in ids:
-            _run_once(
-                service, course_id, output_folder, no_cache, with_comments=with_comments
-            )
+            try:
+                _run_once(
+                    service, course_id, output_folder, no_cache,
+                    with_comments=with_comments
+                )
+            except AuthenticationError:
+                raise
+            except Exception as e:
+                # 单门课失败不中止整个任务，最后汇总
+                click.secho(f'课程 {course_id} 失败: {e}', fg='red', err=True)
+                failed.append(course_id)
+
+        if failed:
+            click.secho(
+                f'以下课程失败，可重新运行续传: {",".join(map(str, failed))}',
+                fg='yellow')
 
     except AuthenticationError as e:
         click.secho(f'认证失败: {e}', fg='red', err=True)

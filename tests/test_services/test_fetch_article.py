@@ -22,3 +22,13 @@ def test_fetch_article_with_comments_and_failure():
     assert svc._fetch_article({'id': 1}, True)[1] == [{'c': 1}]
     svc.client.get_post_comments.side_effect = RuntimeError
     assert svc._fetch_article({'id': 1}, True)[1] == []
+
+
+def test_rate_limiter_spaces_calls():
+    import time
+    from geektime_dl.services.course_service import RateLimiter
+    limiter = RateLimiter(0.05)
+    start = time.monotonic()
+    for _ in range(4):
+        limiter.wait()
+    assert time.monotonic() - start >= 0.15 - 0.01

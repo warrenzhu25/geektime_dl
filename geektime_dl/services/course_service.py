@@ -3,6 +3,8 @@
 课程服务 - 业务逻辑层
 """
 
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Dict, Any
 from tqdm import tqdm
@@ -14,6 +16,29 @@ from geektime_dl.api import (
 from geektime_dl.data import Course, Article, init_db
 
 _FETCH_WORKERS = 4
+# 极客时间对文章接口限流（HTTP 451），全局限速约 3 次/秒
+_FETCH_INTERVAL = 0.35
+
+
+class RateLimiter:
+    """线程安全的最小间隔限速器：任意两次放行至少间隔 min_interval 秒"""
+
+    def __init__(self, min_interval: float):
+        self._interval = min_interval
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self):
+        with self._lock:
+            now = time.monotonic()
+            start = max(now, self._next)
+            self._next = start + self._interval
+        delay = start - now
+        if delay > 0:
+            time.sleep(delay)
+
+
+_fetch_limiter = RateLimiter(_FETCH_INTERVAL)
 
 
 class CourseService:
@@ -154,6 +179,7 @@ class CourseService:
                        with_comments: bool = False):
         """抓取单篇文章内容与评论（纯网络请求，可并发）"""
         article_id = article_info['id']
+        _fetch_limiter.wait()
         full_data = self.client.get_post_content(article_id)
         comments = []
         if with_comments:
