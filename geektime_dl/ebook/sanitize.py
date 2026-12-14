@@ -26,6 +26,15 @@ _DROP_TAGS = {'video', 'audio', 'source', 'script', 'style', 'iframe',
 
 _INVISIBLE = re.compile('[​‌‍⁠﻿︎️]')
 
+# 字体里没有的 emoji / 图形符号，直接删除（保留 ✓ U+2713 等字体里有的字符）
+_EMOJI = re.compile(
+    '[\U0001F000-\U0001FAFF'   # 各类 emoji、旗帜、扩展符号
+    '\u2600-\u26FF'            # 杂项符号 ☔ ⚡ ⭐
+    '\u2700-\u2712\u2714-\u27BF'  # 装饰符号（保留 ✓ U+2713）
+    '\u2B00-\u2BFF'            # 杂项箭头与星形
+    '\u23E9-\u23FF'            # ⏳ ⏰ 等
+    '\u20E3\u2049\u203C]')
+
 # 字体里没有的常见符号，换成字体里有的近似字符
 _SYMBOLS: Dict[str, str] = {
     '✅': '✓', '✔': '✓', '❌': '×', '✗': '×', '✘': '×', '⚠': '!',
@@ -61,7 +70,7 @@ def _fix_text(content: str) -> str:
     content = _INVISIBLE.sub('', content)
     for k, v in _SYMBOLS.items():
         content = content.replace(k, v)
-    return content
+    return _EMOJI.sub('', content)
 
 
 def _fix_tree(frag) -> None:

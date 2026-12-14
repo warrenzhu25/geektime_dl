@@ -70,3 +70,12 @@ def test_empty_content():
 def test_images_kept():
     out = sanitize_html('<p><img src="http://a/b.png" alt=""/></p>')
     assert 'src="http://a/b.png"' in out
+
+
+def test_emoji_removed_but_font_supported_symbols_kept():
+    out = sanitize_html('<p>🚀起飞 📊数据 ⏳等待 ✓ → ┤ © ™ 中文abc</p>')
+    assert out == '<p>起飞 数据 等待 ✓ → ┤ © ™ 中文abc</p>'
+
+
+def test_check_marks_mapped_before_emoji_removal():
+    assert sanitize_html('<p>✅ 好 ❌ 差</p>') == '<p>✓ 好 × 差</p>'
