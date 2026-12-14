@@ -23,8 +23,8 @@ from .main import cli, common_options
 _COLUMN_INDEX = "1"
 
 
-def get_subscribed_finished_courses(service) -> list:
-    """获取所有已订阅且已完结的课程ID列表"""
+def get_subscribed_courses(service) -> list:
+    """获取所有已订阅课程（含未完结）的 ID 列表"""
     data = service.get_course_list()
     if _COLUMN_INDEX not in data:
         return []
@@ -33,8 +33,7 @@ def get_subscribed_finished_courses(service) -> list:
     course_ids = []
     for c in columns:
         had_sub = c.get('had_sub', False)
-        is_finished = c.get('update_frequency') in ['全集', '已完结'] or c.get('is_finish')
-        if had_sub and is_finished:
+        if had_sub:
             course_ids.append(c['id'])
     return course_ids
 
@@ -69,7 +68,7 @@ def make_output_folder(output_folder: str):
 @common_options
 @click.option('--no-cache', is_flag=True, help='不使用缓存，强制重新生成')
 @click.option('-o', '--output-folder', default='.', help='输出目录')
-@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅且已完结的课程')
+@click.option('--all', 'download_all', is_flag=True, help='下载所有已订阅的课程')
 @click.option('--with-comments', is_flag=True, help='下载评论（默认不下载）')
 @click.argument('course_ids', type=str, required=False, default=None)
 def ebook(account, password, area, no_cache, output_folder, download_all, with_comments, course_ids):
@@ -112,10 +111,10 @@ def ebook(account, password, area, no_cache, output_folder, download_all, with_c
 
         # 获取课程 ID 列表
         if download_all:
-            click.echo('正在获取已订阅且已完结的课程列表...')
-            ids = get_subscribed_finished_courses(service)
+            click.echo('正在获取已订阅的课程列表...')
+            ids = get_subscribed_courses(service)
             if not ids:
-                click.secho('未找到已订阅且已完结的课程', fg='yellow')
+                click.secho('未找到已订阅的课程', fg='yellow')
                 return
             click.echo(f'找到 {len(ids)} 个课程')
         else:
