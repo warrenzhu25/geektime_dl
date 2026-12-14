@@ -109,3 +109,23 @@ def test_same_image_in_several_chapters_added_once(tmp_path, monkeypatch):
     assert len(calls) == 1
     assert len([i for i in builder._book.items
                 if i.file_name.startswith("images/")]) == 1
+
+
+def test_hung_image_download_does_not_block(monkeypatch):
+    import time
+
+    def slow(url):
+        if url.endswith("slow.png"):
+            time.sleep(3)
+        return b"x"
+
+    monkeypatch.setattr(ebook, "_download_image", slow)
+    monkeypatch.setattr(ebook, "_resize_image", lambda data, **k: data)
+    monkeypatch.setattr(ebook, "_IMAGE_BATCH_TIMEOUT", 0.3)
+    builder = ebook.EpubBuilder("t", embed_fonts=False)
+    start = time.monotonic()
+    out = ebook._process_content(
+        '<img src="http://a/ok.png"/><img src="http://a/slow.png"/>', builder)
+    assert time.monotonic() - start < 2
+    assert "http://a/ok.png" not in out
+    assert "slow.png" not in out  # 超时的图片被去掉，不留远程链接

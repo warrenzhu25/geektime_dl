@@ -6,7 +6,7 @@ Ebook 模块 - 使用 EbookLib 生成 EPUB
 import re
 import hashlib
 import io
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Optional, List
 from urllib.parse import urlparse
 from pathlib import Path
@@ -21,6 +21,7 @@ from .fonts import FONT_FILES, ensure_font, subset_font
 
 FONT_FAMILY = 'GeekMono'
 _IMAGE_WORKERS = 16
+_IMAGE_BATCH_TIMEOUT = 90  # 单章全部图片的总时限（秒），超时的图片放弃
 
 # Kindle 友好的样式：全局等宽字体，代码块无背景/边框/阴影
 STYLE_CSS = """\
@@ -177,7 +178,7 @@ class EpubBuilder:
 def _download_image(url: str) -> Optional[bytes]:
     """下载图片"""
     try:
-        r = requests.get(url, timeout=20)
+        r = requests.get(url, timeout=(5, 20))
         r.raise_for_status()
         return r.content
     except Exception:
@@ -270,14 +271,23 @@ def _process_content(
         except Exception:
             return None
 
-    with ThreadPoolExecutor(max_workers=_IMAGE_WORKERS) as pool:
-        results = list(pool.map(fetch, unique_urls))
+    pool = ThreadPoolExecutor(max_workers=_IMAGE_WORKERS)
+    try:
+        futures = [pool.submit(fetch, url) for url in unique_urls]
+        wait(futures, timeout=_IMAGE_BATCH_TIMEOUT)
+        results = [f.result() if f.done() else None for f in futures]
+    finally:
+        # 不等待卡住的下载线程，直接放弃
+        pool.shutdown(wait=False, cancel_futures=True)
 
     for url, img_data in zip(unique_urls, results):
         if img_data is None:
             continue
         epub_path = builder.add_image(_format_url_path(url), img_data)
         content = content.replace(url, epub_path)
+
+    # 没能下载的图片：远程链接在 Kindle 上显示不了且不合规，直接去掉
+    content = re.sub(r'<img\b[^>]*\bsrc="https?://[^"]*"[^>]*/?>', '', content)
 
     return content
 
